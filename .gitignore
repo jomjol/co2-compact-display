@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+esphome/secrets.yaml
+alt-handverdrahtet/esphome/secrets.yaml
+.esphome/

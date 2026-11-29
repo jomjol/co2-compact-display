@@ -1,0 +1,510 @@
+# Board: ESP32-C3 SuperMini (ESPHome-Board esp32-c3-devkitm-1) - Kompakt-Variante
+# Zugangsdaten: secrets.example.yaml nach secrets.yaml kopieren (api_key, wifi_ssid, wifi_password, ap_password)
+substitutions:
+  # name/friendly_name werden derzeit nicht verwendet (Geraetename steht unter esphome:)
+  name: co2-compact
+  friendly_name: co2-compact
+  # Anzeigebereich der Gauge (ppm)
+  co2_min: "400"
+  co2_max: "2000"
+  # Schwellen fuer die Farbe / Warnung (ppm)
+  co2_gelb: "1000"
+  co2_rot: "1400"
+  # Schwellen der LED (ppm): gruen hell / gruen / gelbgruen / gelb / orange / rot blinkend
+  led_gut: "450"
+  led_ok: "800"
+  co2_alarm: "2000"
+  # Helligkeit der dauerhaften Stufen (Gelb/Orange), 0..1. Die LED wendet Gamma 2.8 an:
+  # 0.40 entspricht etwa 10 % des Lichts von frueher 0.90 (0.9 * 0.1^(1/2.8)).
+  led_hell_dauer: "0.40"
+  # Helligkeit der gruenen Stufen (nur bei eingeschaltetem Display), ebenfalls ca. 10 % von frueher
+  led_hell_gut: "0.40"    # < led_gut (frueher 0.90)
+  led_hell_gruen: "0.16"  # led_gut..gelb (frueher 0.35); nahe an der LED-Aufloesung (1-2 von 255)
+  # Wie lange das Display nach Tastendruck an bleibt
+  display_timeout: 30s
+  # Verlaufsgrafik in der oberen Displayhaelfte
+  graph_dauer_h: "12"   # dargestellter Zeitraum in Stunden, z. B. 1, 6, 12, 24
+                        # (muss zu graph_dauer_s im Home-Assistant-Skript passen)
+  graph_raster_h: "3"   # Abstand der senkrechten Hilfslinien in Stunden (sollte die Dauer teilen)
+  # Abtastschritt = Dauer / Breite (12 h / 108 Punkte = 400 s), wird automatisch berechnet
+  graph_schritt: ${ (graph_dauer_h|int * 3600 / graph_w|int)|round|int }s
+  graph_min: "400"      # unterer Rand der Achse (ppm)
+  graph_max: "2000"     # oberer Rand der Achse (ppm)
+  graph_y_grid: "400"   # Abstand der waagerechten Hilfslinien (ppm); Rand = Vielfaches
+  # Lage und Groesse der Grafik in Pixeln (Display 240x240, Mitte 120/120)
+  graph_x: "66"
+  graph_y: "62"
+  graph_w: "108"
+  graph_h: "48"
+  # Manuelle Frischluft-Kalibrierung (FRC) des SCD30
+  frc_haltezeit: 5s      # Taster so lange gedrueckt halten, um die Kalibrierung zu starten
+  frc_wartezeit_s: "180" # Stabilisierung in Frischluft vor der Kalibrierung (Sensirion: >= 2 min)
+  frc_referenz: "420"    # Standard-Referenzwert Aussenluft (ppm), in Home Assistant aenderbar
+
+
+esphome:
+  name: co2-compact
+  friendly_name: co2-compact
+
+esp32:
+  board: esp32-c3-devkitm-1
+  variant: esp32c3
+  framework:
+    type: esp-idf
+
+logger:
+  hardware_uart: USB_SERIAL_JTAG   # SuperMini hat nativen USB-Port; GPIO20/21 bleiben frei
+
+
+api:
+  encryption:
+    key: !secret api_key
+  actions:
+    # Wird von Home Assistant nach jedem Verbinden aufgerufen (siehe homeassistant/co2_compact_verlauf.yaml).
+    # werte: aeltester Wert zuerst, juengster ("jetzt") zuletzt, Abstand = graph_schritt.
+    # Werte <= 0 gelten als Luecke. Ist die Liste kuerzer als der Puffer, bleibt der Anfang leer.
+    - action: graph_laden
+      variables:
+        werte: float[]
+      then:
+        - lambda: |-
+            auto &b = id(graph_buf);
+            const int w = (int) b.size();
+            const int n = (int) werte.size();
+            for (int i = 0; i < w; i++) {
+              int src = n - w + i;  // rechtsbuendig ausrichten
+              float v = (src >= 0) ? werte[src] : NAN;
+              b[i] = (std::isnan(v) || v <= 0) ? NAN : v;
+            }
+            ESP_LOGI("graph", "Verlauf aus Home Assistant geladen: %d Werte", n);
+
+ota:
+  - platform: esphome
+    encryption:
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: co2-compact Fallback Hotspot
+    password: !secret ap_password
+
+captive_portal:
+
+
+  
+# Verdrahtung Display (Hardware-SPI, ohne CS):
+#   SCL -> GPIO0, SDA -> GPIO1, DC -> GPIO3, RST -> GPIO4, CS -> GND
+# I2C (SCD30): SDA -> GPIO6, SCL -> GPIO7
+spi:
+  clk_pin: GPIO0
+  mosi_pin: GPIO1
+
+i2c:
+  sda: GPIO6
+  scl: GPIO7
+  frequency: 50kHz
+  
+font:
+  - file: "gfonts://Roboto"
+    id: font_big
+    size: 36
+  - file: "gfonts://Roboto"
+    id: font_small
+    size: 16
+
+# Farbe der Verlaufslinie
+color:
+  - id: col_trace
+    red: 0%
+    green: 85%
+    blue: 100%
+
+# CO2-Verlauf: eigener Ringpuffer im RAM (graph_w Werte, links aelteste, rechts juengster).
+# Die ESPHome-Komponente "graph" taugt hier nicht, weil sich ihr Puffer nicht von aussen befuellen laesst.
+# Alle graph_schritt (12 h / 108 Punkte = 400 s) schiebt der Intervall den aktuellen Wert hinein.
+# Nach einem Neustart fuellt Home Assistant den Puffer ueber die API-Aktion "graph_laden" mit der Historie.
+interval:
+  - interval: ${graph_schritt}
+    then:
+      - lambda: |-
+          auto &b = id(graph_buf);
+          if (b.empty()) return;
+          float v = id(scd30_co2).has_state() ? id(scd30_co2).state : NAN;
+          b.erase(b.begin());
+          b.push_back(v);
+
+# Globale Variablen: Ringpuffer, Display-Status, LED-Alarm, Kalibrierstatus
+globals:
+  - id: graph_buf
+    type: std::vector<float>
+    restore_value: no
+    # Typ explizit angeben ('{}' waere mehrdeutig: GlobalsComponent hat Konstruktoren fuer T und std::array).
+    # Der Puffer ist von Anfang an graph_w Werte gross, alle leer (NaN), bis Home Assistant die Historie liefert.
+    initial_value: 'std::vector<float>(${graph_w}, NAN)'
+  - id: display_on
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  # LED blinkt gerade (Alarm), dient der Hysterese
+  - id: led_alarm
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  # Kalibrierung: 0 = keine, 1 = laeuft (Wartezeit), 2 = abgeschlossen (Anzeige bis Display aus)
+  - id: frc_phase
+    type: int
+    restore_value: no
+    initial_value: '0'
+  # Zeitpunkt (millis), zu dem die Kalibrierung ausgefuehrt wird (fuer den Countdown)
+  - id: frc_ende
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+# Taster: GPIO10 -> Taster -> GND (interner Pull-up)
+#   kurzer Druck: Display fuer display_timeout einschalten
+#   frc_haltezeit (5 s) halten: Frischluft-Kalibrierung starten
+binary_sensor:
+  - platform: gpio
+    id: taster
+    name: "Display-Taster"
+    pin:
+      number: GPIO10
+      mode: INPUT_PULLUP
+      inverted: true
+    filters:
+      - delayed_on: 30ms
+      - delayed_off: 30ms
+    on_press:
+      then:
+        - script.execute: display_einschalten
+        - script.execute: taster_lang
+    on_release:
+      then:
+        - script.stop: taster_lang
+
+# Display einschalten und nach Ablauf der Zeit wieder ausschalten.
+# Weiterer Tastendruck waehrend der Laufzeit startet den Timer neu.
+script:
+  - id: display_einschalten
+    mode: restart
+    then:
+      - lambda: 'id(display_on) = true;'
+      - component.update: rund
+      - script.execute: led_aktualisieren
+      - delay: ${display_timeout}
+      # Waehrend einer laufenden Kalibrierung bleibt das Display an (Countdown)
+      - lambda: |-
+          id(display_on) = (id(frc_phase) == 1);
+          if (!id(display_on)) id(frc_phase) = 0;
+      - component.update: rund
+      - script.execute: led_aktualisieren
+
+  # Langer Tastendruck: wird bei on_press gestartet und bei on_release abgebrochen.
+  # Laeuft die Haltezeit ab, waehrend der Taster noch gedrueckt ist, startet die Kalibrierung.
+  - id: taster_lang
+    mode: restart
+    then:
+      - delay: ${frc_haltezeit}
+      - if:
+          condition:
+            binary_sensor.is_on: taster
+          then:
+            - script.execute: frc_kalibrierung
+
+  # Frischluft-Kalibrierung (Forced Recalibration):
+  # Geraet in Aussenluft bringen, Kalibrierung starten (Taster 5 s oder Button in HA).
+  # Nach frc_wartezeit_s wird der SCD30 auf den Referenzwert (Entity "CO2 Referenzwert") gesetzt.
+  # Der Wert bleibt im nichtfluechtigen Speicher des SCD30 erhalten.
+  - id: frc_kalibrierung
+    mode: single
+    then:
+      - lambda: |-
+          id(frc_phase) = 1;
+          id(frc_ende) = millis() + ${frc_wartezeit_s} * 1000UL;
+          id(display_on) = true;
+          ESP_LOGI("frc", "Kalibrierung gestartet, Referenz %.0f ppm, Wartezeit %d s",
+                   id(frc_referenz_ppm).state, ${frc_wartezeit_s});
+      - text_sensor.template.publish:
+          id: frc_status
+          state: "Stabilisierung läuft"
+      - component.update: rund
+      - script.execute: led_aktualisieren
+      - delay: !lambda 'return ${frc_wartezeit_s} * 1000UL;'
+      - scd30.force_recalibration_with_reference:
+          id: scd30_sensor
+          value: !lambda 'return (uint16_t) roundf(id(frc_referenz_ppm).state);'
+      - lambda: |-
+          id(frc_phase) = 2;
+          ESP_LOGI("frc", "SCD30 kalibriert auf %.0f ppm", id(frc_referenz_ppm).state);
+      - text_sensor.template.publish:
+          id: frc_status
+          state: !lambda 'return "Kalibriert auf " + std::to_string((int) roundf(id(frc_referenz_ppm).state)) + " ppm";'
+      # Ergebnis fuer display_timeout anzeigen, danach normal ausschalten
+      - script.execute: display_einschalten
+
+  # LED nach Messwert und Displayzustand setzen:
+  #   < led_gut        helles Gruen            (nur bei eingeschaltetem Display)
+  #   led_gut..led_ok  Gruen                   (nur bei eingeschaltetem Display)
+  #   led_ok..gelb     Gruen mit Gelbanteil    (nur bei eingeschaltetem Display)
+  #   gelb..rot        gedimmtes Gelb          (dauerhaft)
+  #   rot..alarm       gedimmtes Rot/Orange    (dauerhaft)
+  #   > co2_alarm      rotes Blinken           (dauerhaft, Hysterese 50 ppm)
+  - id: led_aktualisieren
+    mode: restart
+    then:
+      - lambda: |-
+          auto call = id(warn_led).make_call();
+          if (!id(scd30_co2).has_state() || std::isnan(id(scd30_co2).state)) {
+            id(led_alarm) = false;
+            call.set_state(false);
+            call.set_effect("None");
+            call.perform();
+            return;
+          }
+          const float c = id(scd30_co2).state;
+          // Alarm mit Hysterese
+          if (c > ${co2_alarm}) id(led_alarm) = true;
+          else if (c < ${co2_alarm} - 50) id(led_alarm) = false;
+
+          if (id(led_alarm)) {
+            if (id(warn_led).get_effect_name() == "Warnung") return;  // blinkt schon
+            call.set_state(true);
+            call.set_rgb(1.0f, 0.0f, 0.0f);
+            call.set_brightness(0.5f);
+            call.set_effect("Warnung");
+            call.perform();
+            return;
+          }
+
+          float r, g, b = 0.0f, br;
+          bool nur_display;
+          if (c < ${led_gut})       { r = 0.0f;  g = 1.0f;  br = ${led_hell_gut}f; nur_display = true; }
+          else if (c < ${led_ok})   { r = 0.0f;  g = 1.0f;  br = ${led_hell_gruen}f; nur_display = true; }
+          else if (c < ${co2_gelb}) { r = 0.80f; g = 1.0f;  br = ${led_hell_gruen}f; nur_display = true; }
+          else if (c < ${co2_rot})  { r = 1.0f;  g = 0.75f; br = ${led_hell_dauer}f; nur_display = false; }
+          else                      { r = 1.0f;  g = 0.60f; br = ${led_hell_dauer}f; nur_display = false; }
+
+          call.set_effect("None");
+          if (nur_display && !id(display_on)) {
+            call.set_state(false);
+          } else {
+            call.set_state(true);
+            call.set_rgb(r, g, b);
+            call.set_brightness(br);
+          }
+          call.perform();
+
+# WS2812: DIN -> GPIO5 (ueber ca. 330 Ohm), VCC -> 5V (VIN), GND -> GND
+light:
+  - platform: esp32_rmt_led_strip
+    pin: GPIO5
+    id: warn_led
+    name: "Warn-LED"
+    num_leds: 1
+    chipset: WS2812
+    channel_colors: GRB
+    restore_mode: ALWAYS_OFF
+    default_transition_length: 0s
+    effects:
+      - pulse:
+          name: "Warnung"
+          transition_length: 0.6s
+          update_interval: 0.6s
+
+# Kalibrierung aus Home Assistant
+button:
+  - platform: template
+    name: "CO2 Frischluft-Kalibrierung"
+    icon: mdi:tune-vertical
+    entity_category: config
+    on_press:
+      - script.execute: frc_kalibrierung
+
+number:
+  - platform: template
+    id: frc_referenz_ppm
+    name: "CO2 Referenzwert"
+    icon: mdi:molecule-co2
+    entity_category: config
+    unit_of_measurement: ppm
+    min_value: 400
+    max_value: 2000
+    step: 5
+    initial_value: ${frc_referenz}
+    restore_value: true
+    optimistic: true
+
+text_sensor:
+  - platform: template
+    id: frc_status
+    name: "CO2 Kalibrierstatus"
+    icon: mdi:information-outline
+    entity_category: diagnostic
+
+sensor:
+  - platform: scd30
+    id: scd30_sensor
+    address: 0x61
+    update_interval: 15s
+    # Automatische Selbstkalibrierung (ASC) aus: Sie setzt voraus, dass das Geraet taeglich
+    # Frischluft sieht, und wuerde die manuelle Kalibrierung mit der Zeit ueberschreiben.
+    automatic_self_calibration: false
+    co2:
+      name: "SCD30 CO2"
+      id: scd30_co2
+      on_value:
+        then:
+          - script.execute: led_aktualisieren
+    temperature:
+      name: "SCD30 Temperatur"
+      id: scd30_temp
+    temperature_offset: 2.5 °C   # Ausgleich der Eigenerwaermung
+    humidity:
+      name: "SCD30 Luftfeuchte"
+      id: scd30_hum
+
+display:
+  - platform: mipi_spi
+    id: rund
+    model: GC9A01A
+    # kein cs_pin: CS liegt auf GND
+    dc_pin: GPIO3
+    reset_pin: GPIO4
+    rotation: 180          # Fahne zeigt nach oben
+    invert_colors: true    # dieses Modul zeigt nur invertiert die richtigen Farben
+    spi_mode: MODE0        # ohne CS-Pin waere der Standard MODE3; MODE0 ist im Test gelaufen
+    data_rate: 10MHz
+    buffer_size: 25%
+    update_interval: 1s
+    auto_clear_enabled: true
+    lambda: |-
+      // Display "aus": komplett schwarz
+      if (!id(display_on)) {
+        it.fill(Color(0, 0, 0));
+        return;
+      }
+
+      const float cx = 120, cy = 120;
+      const float vmin = ${co2_min}, vmax = ${co2_max};
+      const float ang_start = -135.0, ang_end = 135.0;  // Grad, 0 = oben, im Uhrzeigersinn
+
+      auto col_white  = Color(255, 255, 255);
+      auto col_grey   = Color(160, 160, 160);
+      auto col_green  = Color(0, 220, 0);
+      auto col_yellow = Color(255, 200, 0);
+      auto col_red    = Color(255, 0, 0);
+
+      bool ok = id(scd30_co2).has_state() && !std::isnan(id(scd30_co2).state);
+      float co2 = ok ? id(scd30_co2).state : vmin;
+      float v = clamp(co2, vmin, vmax);
+      float cur_deg = ang_start + (v - vmin) / (vmax - vmin) * (ang_end - ang_start);
+
+      // Farbe nach Luftqualitaet
+      Color col_level = col_green;
+      if (co2 >= ${co2_rot}) col_level = col_red;
+      else if (co2 >= ${co2_gelb}) col_level = col_yellow;
+      if (!ok) col_level = col_grey;
+
+      auto pt = [&](float deg, float r, int &x, int &y) {
+        float a = deg * M_PI / 180.0;
+        x = (int) roundf(cx + r * sinf(a));
+        y = (int) roundf(cy - r * cosf(a));
+      };
+
+      // Aussenring
+      it.circle(120, 120, 118, col_white);
+      it.circle(120, 120, 117, col_white);
+
+      // Skalenstriche
+      for (int i = 0; i <= 40; i++) {
+        float deg = ang_start + (ang_end - ang_start) * i / 40.0;
+        bool major = (i % 5 == 0);
+        int x1, y1, x2, y2;
+        pt(deg, major ? 95 : 103, x1, y1);
+        pt(deg, 112, x2, y2);
+        it.line(x1, y1, x2, y2, col_white);
+      }
+
+      // Farbiger Wertebogen
+      for (float d = ang_start; d <= cur_deg; d += 1.5) {
+        int x1, y1, x2, y2;
+        pt(d, 86, x1, y1);
+        pt(d, 92, x2, y2);
+        it.line(x1, y1, x2, y2, col_level);
+      }
+
+      // Beschriftung min / max
+      int lx, ly;
+      pt(ang_start, 80, lx, ly);
+      it.printf(lx, ly, id(font_small), col_grey, TextAlign::CENTER, "%.0f", vmin);
+      pt(ang_end, 80, lx, ly);
+      it.printf(lx, ly, id(font_small), col_grey, TextAlign::CENTER, "%.0f", vmax);
+
+      // Zeigerspitze am Ring (die Nadel entfaellt, der Platz gehoert dem Verlauf)
+      int tx, ty, b1x, b1y, b2x, b2y;
+      pt(cur_deg, 83, tx, ty);
+      pt(cur_deg - 3.5, 97, b1x, b1y);
+      pt(cur_deg + 3.5, 97, b2x, b2y);
+      it.filled_triangle(tx, ty, b1x, b1y, b2x, b2y, col_white);
+
+      // Verlauf in der oberen Haelfte
+      const int gx = ${graph_x}, gy = ${graph_y}, gw = ${graph_w}, gh = ${graph_h};
+      const float lmin = ${graph_min}, lmax = ${graph_max};
+      const Color col_grid(70, 70, 70);
+      auto y_of = [&](float val) {
+        float f = clamp((val - lmin) / (lmax - lmin), 0.0f, 1.0f);
+        return gy + (int) roundf((gh - 1) * (1.0f - f));
+      };
+      // Waagerechte Hilfslinien (Rand nicht), senkrechte Hilfslinien vom rechten Rand ("jetzt") aus
+      for (float gv = lmin + ${graph_y_grid}; gv < lmax; gv += ${graph_y_grid})
+        it.horizontal_line(gx, y_of(gv), gw, col_grid);
+      const float px_raster = gw * (float) ${graph_raster_h} / (float) ${graph_dauer_h};
+      for (float xg = gx + gw - 1 - px_raster; xg > gx; xg -= px_raster)
+        it.vertical_line((int) roundf(xg), gy, gh, col_grid);
+      // Verlaufslinie aus dem Ringpuffer; Luecken (NaN) unterbrechen die Linie
+      const auto &buf = id(graph_buf);
+      for (size_t i = 1; i < buf.size(); i++) {
+        if (std::isnan(buf[i - 1]) || std::isnan(buf[i])) continue;
+        int xa = gx + (int) i - 1, xb = gx + (int) i;
+        int ya = y_of(buf[i - 1]), yb = y_of(buf[i]);
+        it.line(xa, ya, xb, yb, id(col_trace));
+        it.line(xa, ya + 1, xb, yb + 1, id(col_trace));  // Liniendicke 2
+      }
+      // Schwellenlinien (gestrichelt) bei den Grenzen fuer Gelb und Rot
+      {
+        const float thr[2] = {${co2_gelb}, ${co2_rot}};
+        const Color thr_col[2] = {Color(120, 100, 0), Color(140, 0, 0)};
+        for (int k = 0; k < 2; k++) {
+          if (thr[k] <= lmin || thr[k] >= lmax) continue;
+          int ly2 = y_of(thr[k]);
+          for (int x = gx; x < gx + gw; x += 6) it.horizontal_line(x, ly2, 3, thr_col[k]);
+        }
+      }
+      // Beschriftung der Zeitachse
+      it.print(gx, gy + gh + 3, id(font_small), col_grey, TextAlign::TOP_LEFT, "-${graph_dauer_h}h");
+      it.print(gx + gw, gy + gh + 3, id(font_small), col_grey, TextAlign::TOP_RIGHT, "jetzt");
+
+      // CO2-Wert
+      if (ok) {
+        it.printf(120, 158, id(font_big), col_level, TextAlign::CENTER, "%.0f", co2);
+      } else {
+        it.print(120, 158, id(font_big), col_grey, TextAlign::CENTER, "---");
+      }
+      it.print(120, 182, id(font_small), col_white, TextAlign::CENTER, "ppm CO2");
+
+      // Kalibrierung: Countdown bzw. Ergebnis statt Temperatur / Luftfeuchte
+      if (id(frc_phase) == 1) {
+        int32_t rest = (int32_t) (id(frc_ende) - millis());
+        if (rest < 0) rest = 0;
+        int s = (rest + 999) / 1000;
+        it.printf(120, 204, id(font_small), Color(0, 170, 255), TextAlign::CENTER,
+                  "Kalibr. %d:%02d", s / 60, s % 60);
+      } else if (id(frc_phase) == 2) {
+        it.printf(120, 204, id(font_small), Color(0, 220, 0), TextAlign::CENTER,
+                  "Kalibr. %.0f OK", id(frc_referenz_ppm).state);
+      } else if (id(scd30_temp).has_state() && id(scd30_hum).has_state()) {
+        it.printf(120, 204, id(font_small), col_grey, TextAlign::CENTER, "%.1f°C  %.0f%%",
+                  id(scd30_temp).state, id(scd30_hum).state);
+      }

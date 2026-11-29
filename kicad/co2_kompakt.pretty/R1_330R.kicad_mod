@@ -1,0 +1,14 @@
+(footprint "R1_330R" (version 20221018) (generator pcbnew)
+  (layer "F.Cu")
+  (descr "Widerstand bedrahtet 1/4 W liegend, Raster 10,16 mm")
+  (fp_text reference "R1" (at 0 0) (layer "F.SilkS") hide
+      (effects (font (size 1.27 1.27) (thickness 0.15)))
+    (tstamp 5b0f15bc-aaf9-464b-9d5b-3503b69950f2)
+  )
+  (fp_text value "330R" (at 0 0) (layer "F.SilkS") hide
+      (effects (font (size 1.27 1.27) (thickness 0.15)))
+    (tstamp 63acb59a-0d79-4630-a717-4bcf2e26060f)
+  )
+  (pad "1" thru_hole circle (at -5.08 0 180) (size 1.6 1.6) (drill 0.9) (layers "*.Cu" "*.Mask") (tstamp ec3bd53a-3126-4b76-b6e1-d58e219268be))
+  (pad "2" thru_hole circle (at 5.08 0 180) (size 1.6 1.6) (drill 0.9) (layers "*.Cu" "*.Mask") (tstamp 89f277e1-16b5-4b7f-b936-ba37726e0c52))
+)

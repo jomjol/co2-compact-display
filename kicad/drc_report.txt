@@ -1,0 +1,10 @@
+** Drc report for co2_kompakt.kicad_pcb **
+** Created on 2026-11-28 08:09:15 **
+
+** Found 0 DRC violations **
+
+** Found 0 unconnected pads **
+
+** Found 0 Footprint errors **
+
+** End of Report **

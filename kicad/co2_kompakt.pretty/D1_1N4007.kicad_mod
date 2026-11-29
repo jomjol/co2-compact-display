@@ -1,0 +1,14 @@
+(footprint "D1_1N4007" (version 20221018) (generator pcbnew)
+  (layer "F.Cu")
+  (descr "DO-41 liegend, Raster 7,62 mm, Kathode (Pin 1) rechts (von hinten)")
+  (fp_text reference "D1" (at 0 0) (layer "F.SilkS") hide
+      (effects (font (size 1.27 1.27) (thickness 0.15)))
+    (tstamp 7fe233ad-1cfc-4d33-948f-5f0c834bba67)
+  )
+  (fp_text value "1N4007" (at 0 0) (layer "F.SilkS") hide
+      (effects (font (size 1.27 1.27) (thickness 0.15)))
+    (tstamp 931a5e32-26f8-421e-94f6-c2d23eab65cd)
+  )
+  (pad "1" thru_hole circle (at 3.81 0 180) (size 1.7 1.7) (drill 1) (layers "*.Cu" "*.Mask") (tstamp 3535c257-5a7e-4001-a95b-a44d363e94b1))
+  (pad "2" thru_hole circle (at -3.81 0 180) (size 1.7 1.7) (drill 1) (layers "*.Cu" "*.Mask") (tstamp 9088313a-78e2-4fea-a6cb-ea4d30d66959))
+)

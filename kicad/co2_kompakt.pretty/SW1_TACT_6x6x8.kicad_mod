@@ -1,0 +1,16 @@
+(footprint "SW1_TACT_6x6x8" (version 20221018) (generator pcbnew)
+  (layer "F.Cu")
+  (descr "Tact-Switch 6x6 mm, THT, Hoehe 8 mm")
+  (fp_text reference "SW1" (at 0 0) (layer "F.SilkS") hide
+      (effects (font (size 1.27 1.27) (thickness 0.15)))
+    (tstamp 96d162b5-07a2-46f9-aba0-44fb708ca778)
+  )
+  (fp_text value "TACT_6x6x8" (at 0 0) (layer "F.SilkS") hide
+      (effects (font (size 1.27 1.27) (thickness 0.15)))
+    (tstamp 20703fd0-8c2a-4c3a-a393-75391626b28b)
+  )
+  (pad "1" thru_hole circle (at 3.25 2.25) (size 1.8 1.8) (drill 1) (layers "*.Cu" "*.Mask") (tstamp 9943ff2e-6d49-46e3-85db-127a062b7bf5))
+  (pad "2" thru_hole circle (at 3.25 -2.25) (size 1.8 1.8) (drill 1) (layers "*.Cu" "*.Mask") (tstamp 33ca53cb-6dab-4c88-a475-464df6fbe556))
+  (pad "3" thru_hole circle (at -3.25 2.25) (size 1.8 1.8) (drill 1) (layers "*.Cu" "*.Mask") (tstamp 0f780366-3ec3-4aa1-a92d-1b6a7ffb5397))
+  (pad "4" thru_hole circle (at -3.25 -2.25) (size 1.8 1.8) (drill 1) (layers "*.Cu" "*.Mask") (tstamp ef58c083-dde3-4bc9-956e-0808eb1d5b92))
+)

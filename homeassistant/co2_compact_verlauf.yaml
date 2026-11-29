@@ -1,0 +1,86 @@
+# Home-Assistant-Paket: CO2-Verlauf des "CO2 Compact" nach jedem Verbinden zurueck auf den ESP32 spielen.
+#
+# Ablauf: ESP verbindet sich (Sensor wird von "nicht verfuegbar" wieder verfuegbar)
+#   -> Automation startet das Skript
+#   -> Skript holt die Historie des CO2-Sensors per REST-API aus dem Recorder
+#   -> rechnet sie auf graph_w Zeitschritte um (Wert am Ende jedes Schritts, wie ihn der ESP selbst abtastet)
+#   -> ruft die ESPHome-Aktion "graph_laden" auf, die den Ringpuffer des Displays fuellt.
+#
+# Einbinden (configuration.yaml):
+#   homeassistant:
+#     packages:
+#       co2_compact_verlauf: !include packages/co2_compact_verlauf.yaml
+#   (Datei dazu nach config/packages/ kopieren)
+#
+# Zugangstoken: In HA unter Profil -> Sicherheit -> "Langlebige Zugangstokens" einen Token erzeugen und in
+# der secrets.yaml von Home Assistant (NICHT der von ESPHome) eintragen, inklusive "Bearer " davor:
+#   co2_compact_ha_token: "Bearer eyJhbGciOi..."
+#
+# Anpassen:
+#   - entity: Entity-ID des CO2-Sensors (Standard fuer das Geraet "CO2 Compact" mit Sensor "SCD30 CO2")
+#   - graph_dauer_s / graph_w: muessen zu graph_dauer_h (x 3600) und graph_w in der ESPHome-YAML passen
+#   - Der Aufruf esphome.co2_compact_graph_laden folgt dem Geraetenamen "co2-compact"
+
+rest_command:
+  co2_compact_verlauf_abfragen:
+    # localhost passt fuer Home Assistant OS und Container mit Host-Netzwerk; sonst die HA-URL eintragen
+    url: >-
+      http://localhost:8123/api/history/period/{{ start }}?end_time={{ end }}&filter_entity_id={{ entity }}&minimal_response&no_attributes
+    method: get
+    headers:
+      Authorization: !secret co2_compact_ha_token
+    timeout: 60
+
+script:
+  co2_compact_verlauf_senden:
+    alias: CO2 Compact - Verlauf senden
+    mode: single
+    variables:
+      entity: sensor.co2_compact_scd30_co2
+      graph_dauer_s: 43200   # 12 h, wie graph_dauer_h in der ESPHome-YAML
+      graph_w: 108           # wie graph_w in der ESPHome-YAML
+      jetzt_ts: "{{ now().timestamp() }}"
+    sequence:
+      - action: rest_command.co2_compact_verlauf_abfragen
+        data:
+          entity: "{{ entity }}"
+          start: "{{ (jetzt_ts - graph_dauer_s) | timestamp_custom('%Y-%m-%dT%H:%M:%SZ', false) }}"
+          end: "{{ jetzt_ts | timestamp_custom('%Y-%m-%dT%H:%M:%SZ', false) }}"
+        response_variable: antwort
+      - variables:
+          # Liste mit graph_w Werten, aeltester zuerst. -1 = Luecke (kein Wert bekannt).
+          werte: >-
+            {%- set pts = antwort.content[0] if (antwort.content | length) > 0 else [] -%}
+            {%- set start = jetzt_ts - graph_dauer_s -%}
+            {%- set schritt = graph_dauer_s / graph_w -%}
+            {%- set d = {} -%}
+            {%- set ns = namespace(last=-1, out=[]) -%}
+            {#- Jeder Punkt gehoert zum Schritt, in dem er liegt; Punkte vor dem Start setzen den Anfangswert -#}
+            {%- set ns = namespace(last=-1, out=[], pairs=[]) -%}
+            {%- for p in pts -%}
+              {%- set v = p.state | float(-1) -%}
+              {%- set b = (((p.last_changed | as_timestamp) - start) / schritt) | round(0,'floor') | int -%}
+              {%- if b < 0 -%}{%- set ns.last = v -%}
+              {%- elif b < graph_w -%}{%- set ns.pairs = ns.pairs + [[b, v]] -%}{%- endif -%}
+            {%- endfor -%}
+            {%- for i in range(graph_w) -%}
+              {%- for pr in ns.pairs if pr[0] == i -%}{%- set ns.last = pr[1] -%}{%- endfor -%}
+              {%- set ns.out = ns.out + [ns.last] -%}
+            {%- endfor -%}
+            {{ ns.out }}
+      - action: esphome.co2_compact_graph_laden
+        data:
+          werte: "{{ werte }}"
+
+automation:
+  - alias: CO2 Compact - Verlauf nach Verbinden senden
+    mode: restart
+    triggers:
+      # ESP (neu) verbunden bzw. Home Assistant neu gestartet: Sensor wird wieder verfuegbar
+      - trigger: state
+        entity_id: sensor.co2_compact_scd30_co2
+        from: unavailable
+    actions:
+      # kurz warten, bis die ESPHome-Aktion in HA registriert ist
+      - delay: "00:00:05"
+      - action: script.co2_compact_verlauf_senden

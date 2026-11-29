@@ -1,0 +1,173 @@
+# Home-Assistant-Dashboard fuer das "CO2 Compact" (CO2-Ampel) - nur Standardkarten, kein HACS noetig.
+#
+# Einbinden:
+#   1. Einstellungen -> Dashboards -> "Dashboard hinzufuegen" -> "Neues Dashboard von Grund auf" (Name: CO2)
+#   2. Dashboard oeffnen -> Stift (oben rechts) -> drei Punkte -> "Raw-Konfigurationseditor"
+#   3. Den gesamten Inhalt dieser Datei einfuegen und speichern.
+#   Voraussetzung: Home Assistant >= 2024.10 (Ansicht "sections", Gauge-Segmente).
+#
+# Entity-IDs folgen dem Geraetenamen "CO2 Compact" (esphome/co2-compact.yaml). Wurde das Geraet
+# umbenannt, die IDs per Suchen/Ersetzen von "co2_compact" anpassen.
+#
+# Schwellen wie im Display/der LED (ESPHome-Substitutions):
+#   < 800 gut | 800-1000 ok | 1000-1400 maessig | 1400-2000 schlecht | > 2000 Alarm
+title: CO2
+views:
+  - title: Luftqualität
+    path: luft
+    icon: mdi:molecule-co2
+    type: sections
+    max_columns: 3
+    sections:
+      # ------------------------------------------------------------ jetzt
+      - type: grid
+        cards:
+          - type: heading
+            heading: Jetzt
+            heading_style: title
+            icon: mdi:air-filter
+          - type: gauge
+            entity: sensor.co2_compact_scd30_co2
+            name: CO₂
+            unit: ppm
+            min: 400
+            max: 2400
+            needle: true
+            grid_options:
+              columns: full
+            segments:
+              - from: 400
+                color: "#43a047"
+              - from: 800
+                color: "#c0ca33"
+              - from: 1000
+                color: "#fdd835"
+              - from: 1400
+                color: "#fb8c00"
+              - from: 2000
+                color: "#e53935"
+          - type: markdown
+            grid_options:
+              columns: full
+            content: >-
+              {% set c = states('sensor.co2_compact_scd30_co2') | float(none) %}
+              {% if c is none %}
+              <ha-alert alert-type="info">Keine Messung – Gerät offline?</ha-alert>
+              {% elif c < 800 %}
+              <ha-alert alert-type="success" title="Gute Luft">{{ c | int }} ppm – alles in Ordnung.</ha-alert>
+              {% elif c < 1000 %}
+              <ha-alert alert-type="success" title="Noch in Ordnung">{{ c | int }} ppm – bald lüften.</ha-alert>
+              {% elif c < 1400 %}
+              <ha-alert alert-type="warning" title="Mäßig">{{ c | int }} ppm – Fenster kurz öffnen (Stoßlüften).</ha-alert>
+              {% elif c < 2000 %}
+              <ha-alert alert-type="warning" title="Schlecht">{{ c | int }} ppm – jetzt lüften, Konzentration sinkt.</ha-alert>
+              {% else %}
+              <ha-alert alert-type="error" title="Alarm">{{ c | int }} ppm – sofort lüften!</ha-alert>
+              {% endif %}
+          - type: tile
+            entity: sensor.co2_compact_scd30_temperatur
+            name: Temperatur
+            icon: mdi:thermometer
+            color: orange
+            vertical: true
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: sensor.co2_compact_scd30_luftfeuchte
+            name: Luftfeuchte
+            icon: mdi:water-percent
+            color: blue
+            vertical: true
+            grid_options:
+              columns: 6
+
+      # ------------------------------------------------------------ verlauf
+      - type: grid
+        cards:
+          - type: heading
+            heading: Verlauf
+            heading_style: title
+            icon: mdi:chart-line
+          - type: history-graph
+            title: CO₂ – letzte 12 Stunden
+            hours_to_show: 12
+            entities:
+              - entity: sensor.co2_compact_scd30_co2
+                name: CO₂
+            grid_options:
+              columns: full
+          - type: history-graph
+            title: Temperatur und Luftfeuchte – 24 Stunden
+            hours_to_show: 24
+            entities:
+              - entity: sensor.co2_compact_scd30_temperatur
+                name: Temperatur
+              - entity: sensor.co2_compact_scd30_luftfeuchte
+                name: Luftfeuchte
+            grid_options:
+              columns: full
+          - type: statistics-graph
+            title: CO₂ – 7 Tage (min / Mittel / max pro Stunde)
+            chart_type: line
+            period: hour
+            days_to_show: 7
+            stat_types:
+              - min
+              - mean
+              - max
+            entities:
+              - sensor.co2_compact_scd30_co2
+            grid_options:
+              columns: full
+
+      # ------------------------------------------------------------ geraet
+      - type: grid
+        cards:
+          - type: heading
+            heading: Gerät
+            heading_style: title
+            icon: mdi:chip
+          - type: tile
+            entity: light.co2_compact_warn_led
+            name: Warn-LED
+            icon: mdi:led-on
+            features_position: bottom
+            vertical: false
+            features:
+              - type: light-brightness
+            grid_options:
+              columns: full
+          - type: tile
+            entity: binary_sensor.co2_compact_display_taster
+            name: Taster
+            icon: mdi:gesture-tap-button
+            vertical: true
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: sensor.co2_compact_co2_kalibrierstatus
+            name: Kalibrierung
+            icon: mdi:tune-vertical
+            vertical: true
+            grid_options:
+              columns: 6
+          - type: entities
+            title: Frischluft-Kalibrierung
+            show_header_toggle: false
+            entities:
+              - entity: number.co2_compact_co2_referenzwert
+                name: Referenzwert (Frischluft)
+              - entity: button.co2_compact_co2_frischluft_kalibrierung
+                name: Kalibrierung starten (3 min Countdown)
+                secondary_info: none
+              - type: divider
+              - entity: script.co2_compact_verlauf_senden
+                name: Verlauf auf das Display laden
+            grid_options:
+              columns: full
+          - type: markdown
+            grid_options:
+              columns: full
+            content: >-
+              **Kalibrieren:** Gerät vorher 5–10 min im Freien bzw. am weit offenen Fenster laufen lassen,
+              nicht anatmen. Danach „Kalibrierung starten“ drücken oder den Taster 5 s halten.

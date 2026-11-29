@@ -1,0 +1,253 @@
+# Board: uPesy ESP32 Wroom DevKit
+# Definition: definitions/boards/upesy_wroom/manifest.yaml
+substitutions:
+  name: esp32-rundanzeige
+  friendly_name: Rundanzeige
+  # Entity aus Home Assistant, die angezeigt werden soll
+  ha_entity: sensor.esphome_weather_station_bme280_temperature
+  val_min: "15"
+  val_max: "30"
+  # Anzeigebereich der Gauge (ppm)
+  co2_min: "400"
+  co2_max: "2000"
+  # Schwellen fuer die Farbe (ppm)
+  co2_gelb: "1000"
+  co2_rot: "1400"
+  # Wie lange das Display nach Tastendruck an bleibt
+  display_timeout: 30s
+
+   
+
+
+esphome:
+  name: rundes-display
+  friendly_name: Rundes Display
+
+esp32:
+  variant: esp32
+
+logger:
+
+api:
+  encryption:
+    key: !secret api_key
+
+ota:
+  - platform: esphome
+    encryption:
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: Rundes Display Fallback Hotspot
+    password: !secret ap_password
+
+captive_portal:
+
+
+  
+# Verdrahtung (Hardware-SPI / VSPI):
+#   SCL -> GPIO18, SDA -> GPIO23, CS -> GPIO5, DC -> GPIO16, RST -> GPIO17
+spi:
+  clk_pin: GPIO18
+  mosi_pin: GPIO23
+  
+i2c:
+  sda: GPIO21
+  scl: GPIO22
+  scan: true
+  frequency: 50kHz   # SCD30 nutzt Clock-Stretching, daher niedrige Frequenz
+
+font:
+  - file: "gfonts://Roboto"
+    id: font_big
+    size: 36
+  - file: "gfonts://Roboto"
+    id: font_small
+    size: 16
+
+# Status: Display an/aus (beim Start aus)
+globals:
+  - id: display_on
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+# Taster: GPIO4 -> Taster -> GND (interner Pull-up)
+binary_sensor:
+  - platform: gpio
+    id: taster
+    name: "Display-Taster"
+    pin:
+      number: GPIO4
+      mode: INPUT_PULLUP
+      inverted: true
+    filters:
+      - delayed_on: 30ms
+    on_press:
+      then:
+        - script.execute: display_einschalten
+
+# Display einschalten und nach Ablauf der Zeit wieder ausschalten.
+# Weiterer Tastendruck waehrend der Laufzeit startet den Timer neu.
+script:
+  - id: display_einschalten
+    mode: restart
+    then:
+      - lambda: 'id(display_on) = true;'
+      - component.update: rund
+      - delay: ${display_timeout}
+      - lambda: 'id(display_on) = false;'
+      - component.update: rund
+
+# WS2812: DIN -> GPIO13 (ueber ca. 330 Ohm), VCC -> 5V (VIN), GND -> GND
+light:
+  - platform: esp32_rmt_led_strip
+    id: warn_led
+    name: "Warn-LED"
+    pin: GPIO13
+    num_leds: 1
+    chipset: WS2812
+    rgb_order: GRB
+    restore_mode: ALWAYS_OFF
+    default_transition_length: 0s
+    effects:
+      - pulse:
+          name: "Warnung"
+          transition_length: 0.6s
+          update_interval: 0.6s
+
+sensor:
+  - platform: scd30
+    address: 0x61
+    update_interval: 15s
+    co2:
+      name: "SCD30 CO2"
+      id: scd30_co2
+      on_value:
+        then:
+          - if:
+              condition:
+                lambda: 'return x >= ${co2_rot} && !id(warn_led).current_values.is_on();'
+              then:
+                - light.turn_on:
+                    id: warn_led
+                    red: 100%
+                    green: 0%
+                    blue: 0%
+                    brightness: 50%
+                    effect: "Warnung"
+              else:
+                # Hysterese: erst 100 ppm unter der Schwelle wieder aus
+                - if:
+                    condition:
+                      lambda: 'return x < (${co2_rot} - 100);'
+                    then:
+                      - light.turn_off: warn_led
+    temperature:
+      name: "SCD30 Temperatur"
+      id: scd30_temp
+      # temperature_offset: 2.0 °C   # bei Eigenerwaermung ggf. aktivieren
+    humidity:
+      name: "SCD30 Luftfeuchte"
+      id: scd30_hum
+
+display:
+  - platform: mipi_spi
+    model: GC9A01A
+    id: rund
+    cs_pin: GPIO5
+    dc_pin: GPIO16
+    reset_pin: GPIO17
+    data_rate: 40MHz
+    invert_colors: true      # bei falschen Farben auf false setzen
+    rotation: 0
+    buffer_size: 25%
+    update_interval: 1s
+    auto_clear_enabled: true
+    lambda: |-
+      // Display "aus": komplett schwarz
+      if (!id(display_on)) {
+        it.fill(Color(0, 0, 0));
+        return;
+      }
+
+      const float cx = 120, cy = 120;
+      const float vmin = ${co2_min}, vmax = ${co2_max};
+      const float ang_start = -135.0, ang_end = 135.0;  // Grad, 0 = oben, im Uhrzeigersinn
+
+      auto col_white  = Color(255, 255, 255);
+      auto col_grey   = Color(160, 160, 160);
+      auto col_green  = Color(0, 220, 0);
+      auto col_yellow = Color(255, 200, 0);
+      auto col_red    = Color(255, 0, 0);
+
+      bool ok = id(scd30_co2).has_state() && !std::isnan(id(scd30_co2).state);
+      float co2 = ok ? id(scd30_co2).state : vmin;
+      float v = clamp(co2, vmin, vmax);
+      float cur_deg = ang_start + (v - vmin) / (vmax - vmin) * (ang_end - ang_start);
+
+      // Farbe nach Luftqualitaet
+      Color col_level = col_green;
+      if (co2 >= ${co2_rot}) col_level = col_red;
+      else if (co2 >= ${co2_gelb}) col_level = col_yellow;
+      if (!ok) col_level = col_grey;
+
+      auto pt = [&](float deg, float r, int &x, int &y) {
+        float a = deg * M_PI / 180.0;
+        x = (int) roundf(cx + r * sinf(a));
+        y = (int) roundf(cy - r * cosf(a));
+      };
+
+      // Aussenring
+      it.circle(120, 120, 118, col_white);
+      it.circle(120, 120, 117, col_white);
+
+      // Skalenstriche
+      for (int i = 0; i <= 40; i++) {
+        float deg = ang_start + (ang_end - ang_start) * i / 40.0;
+        bool major = (i % 5 == 0);
+        int x1, y1, x2, y2;
+        pt(deg, major ? 95 : 103, x1, y1);
+        pt(deg, 112, x2, y2);
+        it.line(x1, y1, x2, y2, col_white);
+      }
+
+      // Farbiger Wertebogen
+      for (float d = ang_start; d <= cur_deg; d += 1.5) {
+        int x1, y1, x2, y2;
+        pt(d, 86, x1, y1);
+        pt(d, 92, x2, y2);
+        it.line(x1, y1, x2, y2, col_level);
+      }
+
+      // Beschriftung min / max
+      int lx, ly;
+      pt(ang_start, 80, lx, ly);
+      it.printf(lx, ly, id(font_small), col_grey, TextAlign::CENTER, "%.0f", vmin);
+      pt(ang_end, 80, lx, ly);
+      it.printf(lx, ly, id(font_small), col_grey, TextAlign::CENTER, "%.0f", vmax);
+
+      // Nadel
+      int tx, ty, b1x, b1y, b2x, b2y;
+      pt(cur_deg, 80, tx, ty);
+      pt(cur_deg + 90, 4, b1x, b1y);
+      pt(cur_deg - 90, 4, b2x, b2y);
+      it.filled_triangle(tx, ty, b1x, b1y, b2x, b2y, col_level);
+      it.filled_circle(120, 120, 7, col_level);
+      it.filled_circle(120, 120, 3, Color(0, 0, 0));
+
+      // CO2-Wert
+      if (ok) {
+        it.printf(120, 150, id(font_big), col_level, TextAlign::CENTER, "%.0f", co2);
+      } else {
+        it.print(120, 150, id(font_big), col_grey, TextAlign::CENTER, "---");
+      }
+      it.print(120, 174, id(font_small), col_white, TextAlign::CENTER, "ppm CO2");
+
+      // Temperatur / Luftfeuchte
+      if (id(scd30_temp).has_state() && id(scd30_hum).has_state()) {
+        it.printf(120, 196, id(font_small), col_grey, TextAlign::CENTER, "%.1f°C  %.0f%%",
+                  id(scd30_temp).state, id(scd30_hum).state);
+      }
