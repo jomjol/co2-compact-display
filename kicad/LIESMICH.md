@@ -43,6 +43,7 @@ Reihenfolge: LED1 (SMD, vorn) → D1, R1 → U1 → J2 → SW1 → J1 zuletzt (d
 
 ## Wichtig
 
+- **Siebdruck-Text geändert (29.11.2026):** Die URL auf der Vorderseite lautet jetzt `github.com/jomjol/co2-compact-display`. `make_kicad.py` und `co2_kompakt.kicad_pcb` sind angepasst, aber Gerber-ZIP, SVG-Vorschauen und 1:1-PDF zeigen noch den alten Text. Vor der Bestellung mit KiCad 7 oder neuer neu erzeugen (`python3 make_kicad.py && ./fertigung.sh`) und den DRC erneut prüfen.
 - **Es gibt keinen Schaltplan.** Platine nicht mit „Platine aus Schaltplan aktualisieren“ (F8) abgleichen – das würde die Netze löschen. Änderungen entweder direkt im PCB-Editor oder in `../platine.py` und neu erzeugen:
   ```
   python3 make_kicad.py && ./fertigung.sh

@@ -43,6 +43,7 @@ Order: LED1 (SMD, front) → D1, R1 → U1 → J2 → SW1 → J1 last (the displ
 
 ## Important
 
+- **Silkscreen text changed (29 Nov 2026):** the URL on the front now reads `github.com/jomjol/co2-compact-display`. `make_kicad.py` and `co2_kompakt.kicad_pcb` are updated, but the Gerber ZIP, the SVG previews and the 1:1 PDF still show the old text. Before ordering, regenerate them with KiCad 7 or newer (`python3 make_kicad.py && ./fertigung.sh`) and re-check the DRC.
 - **There is no schematic.** Do not sync the PCB with "Update PCB from Schematic" (F8) – that would delete the nets. Make changes either directly in the PCB editor or in `../platine.py` and regenerate:
   ```
   python3 make_kicad.py && ./fertigung.sh

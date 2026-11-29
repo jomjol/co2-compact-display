@@ -155,3 +155,9 @@ python3 render_gehaeuse.py   # preview images
   should be measured before printing. The Home Assistant package has not yet run with the compact device.
 - **Limitations:** Wi-Fi range is marginal because of the ceramic-only antenna. Display "off" means a black image with a faint glow,
   because the backlight of the module is tied to VCC.
+
+---
+
+## 9. License
+
+MIT License, see [`LICENSE`](LICENSE). This applies to the software, the PCB and case design files and the documentation of this repository.

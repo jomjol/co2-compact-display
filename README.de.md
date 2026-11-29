@@ -154,3 +154,9 @@ python3 render_gehaeuse.py   # Vorschaubilder
   sollten vor dem Druck nachgemessen werden. Das Home-Assistant-Paket lief noch nicht mit dem Kompakt-Gerät.
 - **Einschränkungen:** WLAN-Reichweite wegen der reinen Keramikantenne grenzwertig. „Display aus“ bedeutet ein schwarzes Bild mit schwachem
   Restleuchten, weil die Beleuchtung des Moduls fest an VCC hängt.
+
+---
+
+## 9. Lizenz
+
+MIT-Lizenz, siehe [`LICENSE`](LICENSE). Sie gilt für die Software, die Platinen- und Gehäusedaten und die Dokumentation dieses Repositorys.

@@ -342,7 +342,7 @@
   (gr_text "LED SK6812" (at 118 80) (layer "F.SilkS") (tstamp 73b49ff7-e623-4001-a4ff-ba0e2d723b41)
     (effects (font (size 0.8 0.8) (thickness 0.12)))
   )
-  (gr_text "github.com/jomjol/co2-round-display" (at 100 116) (layer "F.SilkS") (tstamp 82926e62-cf91-4e5b-834d-a6d620527e5c)
+  (gr_text "github.com/jomjol/co2-compact-display" (at 100 116) (layer "F.SilkS") (tstamp 82926e62-cf91-4e5b-834d-a6d620527e5c)
     (effects (font (size 0.8 0.8) (thickness 0.12)))
   )
   (gr_text "CO2-Rundanzeige kompakt v1" (at 100 114) (layer "F.SilkS") (tstamp 84d69e77-6938-45cc-93fa-cf1f855c6963)

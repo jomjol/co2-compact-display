@@ -307,7 +307,7 @@ silk_text('DISPLAY (Fahne oben)', (0, 12.5), FS, size=1.0)
 silk_text('SW1', (G.SW_C[0], G.SW_C[1] - 4.2), FS, size=0.9)
 silk_text('LED SK6812', (G.LED_C[0], G.LED_C[1] - 4.0), FS, size=0.8)
 silk_text('CO2-Rundanzeige kompakt v1', (0, -14.0), FS, size=1.0)
-silk_text('github.com/jomjol/co2-round-display', (0, -16.0), FS, size=0.8)
+silk_text('github.com/jomjol/co2-compact-display', (0, -16.0), FS, size=0.8)
 # hinten: Bezeichnungen
 silk_text('U1 ESP32-C3 SuperMini', (-8.0, 8.0), BS, size=1.0)
 silk_text('USB-C', (-20.0, 10.5), BS, size=0.8, angle=90)
