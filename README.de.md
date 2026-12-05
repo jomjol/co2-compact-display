@@ -5,7 +5,7 @@
 Selbstbau-CO₂-Monitor mit rundem Display, Taster und Warn-LED auf einer eigenen Trägerplatine in einem kleinen 3D-gedruckten Gehäuse.
 Er läuft mit ESPHome und ist in Home Assistant eingebunden.
 
-Stand: 29.11.2026
+Stand: 05.12.2026
 
 > **Versionen:** Dies ist die **Hauptversion** (Leiterplatte, ESP32-C3 SuperMini, Gehäuse 47,8 × 59,8 × 20,8 mm).
 > Die erste, von Hand verdrahtete Version mit ESP32-DevKit liegt unverändert in [`alt-handverdrahtet/`](alt-handverdrahtet/README.md).
@@ -18,8 +18,8 @@ Stand: 29.11.2026
 
 Ein ESP32-C3 SuperMini liest einen **SCD30** (CO₂, Temperatur, Luftfeuchte) per I²C aus und zeigt den CO₂-Wert auf einem
 **1,28"-Rund-Display (GC9A01, 240×240)** als Rundinstrument mit CO₂-Verlauf an. Die Werte stehen auch in Home Assistant zur Verfügung.
-Funktion und Verhalten (Anzeige, Farbstufen, Display „aus“, Frischluft-Kalibrierung, LED-Stufen) sind identisch zur ersten Version,
-die Parameter stehen in [`alt-handverdrahtet/README.md`](alt-handverdrahtet/README.md#4-software-esphome).
+Funktion und Verhalten (Anzeige, Farbstufen, Display „aus“, Frischluft-Kalibrierung, LED-Stufen) entsprechen der ersten Version,
+neu ist das [Startverhalten](#startverhalten). Die Parameter stehen in [`alt-handverdrahtet/README.md`](alt-handverdrahtet/README.md#4-software-esphome).
 
 | | Erste Version (alt) | Kompakt (Hauptversion) |
 |---|---|---|
@@ -81,6 +81,16 @@ Datei: [`esphome/co2-compact.yaml`](esphome/co2-compact.yaml), auf der Hardware 
 
 Besonderheiten des SuperMini: nativer USB-Port für das Log (`USB_SERIAL_JTAG`), Display ohne CS-Pin mit `spi_mode: MODE0` und
 `invert_colors: true`, I²C mit 50 kHz. Die Details stehen in [`ENTWURF.md`](ENTWURF.md#esphome-änderungen).
+
+### Startverhalten
+1. Das Display geht an und zeigt die Bootanzeige.
+2. Die LED leuchtet je 1 s rot, grün, blau und weiß; ein Punkt auf dem Display zeigt die Sollfarbe.
+3. Die Bootanzeige führt den Status von LED-Test, WLAN und SCD30, bis das WLAN verbunden ist und der SCD30 plausible Werte liefert
+   (CO₂ 350–10000 ppm, Temperatur und Luftfeuchte gültig).
+4. Das Ergebnis bleibt 3 s stehen, dann folgt die normale Anzeige für 30 s, danach geht das Display aus.
+
+Ein Tastendruck oder eine Frischluft-Kalibrierung beendet die Bootanzeige vorzeitig. Die Parameter `boot_*` stehen unter `substitutions`.
+ESPHome startet standardmäßig nach 15 min ohne WLAN oder ohne API-Verbindung neu, dann läuft der Startvorgang erneut ab.
 
 ### Home Assistant
 Die Dateien in [`homeassistant/`](homeassistant/) sind auf das Gerät `co2-compact` ausgelegt (Entity-IDs `sensor.co2_compact_…`, Aktion
@@ -147,7 +157,7 @@ python3 render_gehaeuse.py   # Vorschaubilder
 
 ## 8. Stand der Prüfung
 
-- **Getestet:** ESPHome-Konfiguration auf dem ESP32-C3 SuperMini.
+- **Getestet:** ESPHome-Konfiguration einschließlich Startverhalten auf dem ESP32-C3 SuperMini.
 - **Geprüft (rechnerisch):** Kollisionen aller Bauteile mit Gehäuse, Druckknopf und Lichtleiter (`build_gehaeuse.py`, alle STL wasserdicht);
   KiCad-DRC der Platine.
 - **Nicht geprüft:** Das Gehäuse wurde noch nicht gedruckt. Die Maße von SCD30, Taster, Stößel und LED sind Datenblatt- bzw. Annahmewerte und

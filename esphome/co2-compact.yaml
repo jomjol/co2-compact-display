@@ -1,5 +1,5 @@
 # Board: ESP32-C3 SuperMini (ESPHome-Board esp32-c3-devkitm-1) - Kompakt-Variante
-# Zugangsdaten: secrets.example.yaml nach secrets.yaml kopieren (api_key, wifi_ssid, wifi_password, ap_password)
+# Zugangsdaten: secrets.example.yaml nach secrets.yaml kopieren (co2_comact__encryption_key, wifi_ssid, wifi_password, co2_comact__ap_password)
 substitutions:
   # name/friendly_name werden derzeit nicht verwendet (Geraetename steht unter esphome:)
   name: co2-compact
@@ -20,8 +20,13 @@ substitutions:
   # Helligkeit der gruenen Stufen (nur bei eingeschaltetem Display), ebenfalls ca. 10 % von frueher
   led_hell_gut: "0.40"    # < led_gut (frueher 0.90)
   led_hell_gruen: "0.16"  # led_gut..gelb (frueher 0.35); nahe an der LED-Aufloesung (1-2 von 255)
-  # Wie lange das Display nach Tastendruck an bleibt
+  # Wie lange das Display nach Tastendruck (und nach dem Booten) an bleibt
   display_timeout: 30s
+  # Bootvorgang: LED-Test und Statusanzeige, bis WLAN und SCD30 in Ordnung sind
+  boot_led_hell: "0.60"    # Helligkeit beim LED-Farbtest, 0..1
+  boot_co2_min: "350"      # SCD30 gilt als plausibel ab diesem CO2-Wert (ppm) ...
+  boot_co2_max: "10000"    # ... bis zu diesem (Messbereich des Sensors)
+  boot_ok_anzeige: 3s      # so lange bleibt "alles OK" stehen, dann normale Anzeige
   # Verlaufsgrafik in der oberen Displayhaelfte
   graph_dauer_h: "12"   # dargestellter Zeitraum in Stunden, z. B. 1, 6, 12, 24
                         # (muss zu graph_dauer_s im Home-Assistant-Skript passen)
@@ -45,6 +50,10 @@ substitutions:
 esphome:
   name: co2-compact
   friendly_name: co2-compact
+  on_boot:
+    priority: 300   # Display und LED sind initialisiert, WLAN noch nicht
+    then:
+      - script.execute: boot_ablauf
 
 esp32:
   board: esp32-c3-devkitm-1
@@ -58,7 +67,7 @@ logger:
 
 api:
   encryption:
-    key: !secret api_key
+    key: !secret co2_comact__encryption_key
   actions:
     # Wird von Home Assistant nach jedem Verbinden aufgerufen (siehe homeassistant/co2_compact_verlauf.yaml).
     # werte: aeltester Wert zuerst, juengster ("jetzt") zuletzt, Abstand = graph_schritt.
@@ -87,7 +96,7 @@ wifi:
   password: !secret wifi_password
   ap:
     ssid: co2-compact Fallback Hotspot
-    password: !secret ap_password
+    password: !secret co2_comact__ap_password
 
 captive_portal:
 
@@ -136,6 +145,16 @@ interval:
 
 # Globale Variablen: Ringpuffer, Display-Status, LED-Alarm, Kalibrierstatus
 globals:
+  # Bootanzeige aktiv (bis WLAN verbunden und SCD30 plausibel, oder Tastendruck)
+  - id: boot_aktiv
+    type: bool
+    restore_value: no
+    initial_value: 'true'
+  # LED-Farbtest: 0 = noch nicht begonnen, 1..4 = rot/gruen/blau/weiss, 5 = fertig
+  - id: boot_led_schritt
+    type: int
+    restore_value: no
+    initial_value: '0'
   - id: graph_buf
     type: std::vector<float>
     restore_value: no
@@ -178,15 +197,75 @@ binary_sensor:
       - delayed_off: 30ms
     on_press:
       then:
+        # Waehrend des Bootens bricht ein Tastendruck die Bootanzeige ab
+        - if:
+            condition:
+              lambda: 'return id(boot_aktiv);'
+            then:
+              - script.execute: boot_beenden
         - script.execute: display_einschalten
         - script.execute: taster_lang
     on_release:
       then:
         - script.stop: taster_lang
 
+  # SCD30 liefert sinnvolle Werte (NaN faellt bei allen Vergleichen durch)
+  - platform: template
+    id: scd30_ok
+    internal: true
+    lambda: |-
+      if (!id(scd30_co2).has_state() || !id(scd30_temp).has_state() || !id(scd30_hum).has_state())
+        return false;
+      const float c = id(scd30_co2).state, t = id(scd30_temp).state, h = id(scd30_hum).state;
+      return c >= ${boot_co2_min} && c <= ${boot_co2_max} &&
+             t > -20.0f && t < 60.0f &&
+             h > 0.0f && h <= 100.0f;
+
 # Display einschalten und nach Ablauf der Zeit wieder ausschalten.
 # Weiterer Tastendruck waehrend der Laufzeit startet den Timer neu.
 script:
+  # Bootvorgang: Display an, LED-Farbtest, dann auf WLAN und SCD30 warten
+  - id: boot_ablauf
+    mode: single
+    then:
+      - lambda: 'id(display_on) = true;'
+      - delay: 500ms
+      - lambda: 'id(boot_led_schritt) = 1;'
+      - light.turn_on: { id: warn_led, effect: none, brightness: !lambda 'return ${boot_led_hell}f;', red: 100%, green: 0%, blue: 0% }
+      - component.update: rund
+      - delay: 1s
+      - lambda: 'id(boot_led_schritt) = 2;'
+      - light.turn_on: { id: warn_led, red: 0%, green: 100%, blue: 0% }
+      - component.update: rund
+      - delay: 1s
+      - lambda: 'id(boot_led_schritt) = 3;'
+      - light.turn_on: { id: warn_led, red: 0%, green: 0%, blue: 100% }
+      - component.update: rund
+      - delay: 1s
+      - lambda: 'id(boot_led_schritt) = 4;'
+      - light.turn_on: { id: warn_led, red: 100%, green: 100%, blue: 100% }
+      - component.update: rund
+      - delay: 1s
+      - lambda: 'id(boot_led_schritt) = 5;'
+      - light.turn_off: warn_led
+      - component.update: rund
+      - wait_until:
+          condition:
+            lambda: 'return wifi::global_wifi_component->is_connected() && id(scd30_ok).state;'
+      # Alles in Ordnung: Ergebnis kurz stehen lassen, dann normale Anzeige
+      - component.update: rund
+      - delay: ${boot_ok_anzeige}
+      - lambda: 'id(boot_aktiv) = false;'
+      - script.execute: display_einschalten
+
+  # Bootanzeige vorzeitig beenden (Tastendruck oder Kalibrierung)
+  - id: boot_beenden
+    then:
+      - script.stop: boot_ablauf
+      - lambda: |-
+          id(boot_aktiv) = false;
+          id(boot_led_schritt) = 5;
+
   - id: display_einschalten
     mode: restart
     then:
@@ -220,6 +299,7 @@ script:
   - id: frc_kalibrierung
     mode: single
     then:
+      - script.execute: boot_beenden
       - lambda: |-
           id(frc_phase) = 1;
           id(frc_ende) = millis() + ${frc_wartezeit_s} * 1000UL;
@@ -255,8 +335,12 @@ script:
     mode: restart
     then:
       - lambda: |-
+          // Farbtest beim Booten nicht stoeren
+          if (id(boot_led_schritt) < 5) return;
           auto call = id(warn_led).make_call();
-          if (!id(scd30_co2).has_state() || std::isnan(id(scd30_co2).state)) {
+          // Beim Booten unplausible Werte (z. B. 0 ppm) nicht als "gute Luft" anzeigen
+          if (!id(scd30_co2).has_state() || std::isnan(id(scd30_co2).state) ||
+              (id(boot_aktiv) && id(scd30_co2).state < ${boot_co2_min})) {
             id(led_alarm) = false;
             call.set_state(false);
             call.set_effect("None");
@@ -380,6 +464,50 @@ display:
     update_interval: 1s
     auto_clear_enabled: true
     lambda: |-
+      // Bootanzeige
+      if (id(boot_aktiv)) {
+        const Color weiss(255, 255, 255), grau(160, 160, 160), gruen(0, 220, 0), gelb(255, 200, 0);
+
+        it.circle(120, 120, 118, weiss);
+        it.circle(120, 120, 117, weiss);
+        it.print(120, 45, id(font_small), weiss, TextAlign::CENTER, "CO2 Compact");
+        it.print(120, 65, id(font_small), grau, TextAlign::CENTER, "Start ...");
+
+        const int xl = 42, xr = 198;
+        const int step = id(boot_led_schritt);
+        it.print(xl, 95, id(font_small), weiss, TextAlign::CENTER_LEFT, "LED-Test");
+        if (step >= 5) {
+          it.print(xr, 95, id(font_small), gruen, TextAlign::CENTER_RIGHT, "fertig");
+        } else {
+          it.printf(xr, 95, id(font_small), gelb, TextAlign::CENTER_RIGHT, "%d / 4", step);
+        }
+
+        it.print(xl, 120, id(font_small), weiss, TextAlign::CENTER_LEFT, "WLAN");
+        if (wifi::global_wifi_component->is_connected()) {
+          it.print(xr, 120, id(font_small), gruen, TextAlign::CENTER_RIGHT, "OK");
+        } else {
+          it.print(xr, 120, id(font_small), gelb, TextAlign::CENTER_RIGHT, "verbinde ...");
+        }
+
+        it.print(xl, 145, id(font_small), weiss, TextAlign::CENTER_LEFT, "SCD30");
+        if (!id(scd30_co2).has_state() || std::isnan(id(scd30_co2).state)) {
+          it.print(xr, 145, id(font_small), gelb, TextAlign::CENTER_RIGHT, "warte ...");
+        } else {
+          it.printf(xr, 145, id(font_small), id(scd30_ok).state ? gruen : gelb,
+                    TextAlign::CENTER_RIGHT, "%.0f ppm", id(scd30_co2).state);
+        }
+
+        // Punkt in der Farbe, die die LED gerade zeigen soll (Kontrolle der Farbreihenfolge)
+        if (step >= 1 && step <= 4) {
+          const Color test[4] = {Color(255, 0, 0), Color(0, 255, 0), Color(0, 0, 255), weiss};
+          it.filled_circle(120, 175, 11, test[step - 1]);
+        }
+
+        it.printf(120, 197, id(font_small), grau, TextAlign::CENTER, "%u s", (unsigned) (millis() / 1000));
+        it.print(120, 215, id(font_small), grau, TextAlign::CENTER, "Taste: weiter");
+        return;
+      }
+
       // Display "aus": komplett schwarz
       if (!id(display_on)) {
         it.fill(Color(0, 0, 0));
