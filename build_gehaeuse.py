@@ -25,7 +25,7 @@ from functools import reduce
 import numpy as np
 import trimesh
 from manifold3d import Manifold as M, CrossSection as CS, JoinType
-from shapely.geometry import Point
+from shapely.geometry import Point, Polygon
 from shapely.ops import unary_union
 from shapely.geometry.polygon import orient
 
@@ -68,7 +68,7 @@ BTN_H = 7.0          # <-- Tact-Switch-Hoehe ab Plattenoberflaeche bis Stoessele
 SW_BODY_H = 3.5      # Gehaeuse des Tasters
 PLUNGER_D = 3.5      # Stoessel
 BOSS_D = 7.2         # Fuehrungsbund hinter der Front (rechts bleibt 0,4 mm Luft zur Displayfahne)
-BOSS_T = 1.2         # Dicke des Bundes (Fuehrungslaenge insgesamt Front + Bund = 2,4 mm: kurz = leichtgaengig)
+BOSS_T = 0.7         # Dicke des Bundes (Fuehrungslaenge insgesamt Front + Bund = 1,9 mm; Haltebund bleibt 1 mm vor dem Tastergehaeuse)
 PROTRUDE = 1.0       # Knopf ragt so weit ueber die Frontseite hinaus (Oberseite bei z = -PROTRUDE)
 STEM_D = 5.2         # Knopf
 HOLE_D = 5.9         # Loch in Front und Bund (0,35 mm Spiel je Seite; gedruckte Loecher werden ca. 0,1-0,2 mm kleiner)
@@ -78,21 +78,28 @@ FL_H = 1.0           # Hoehe Haltebund inkl. 45-Grad-Fase
 BORE_D = 4.2         # Bohrung im Knopf ueber den Stoessel (0,35 mm Spiel je Seite)
 FREE = 0.5           # Leerweg Knopf -> Stoessel im Ruhezustand (nimmt Hoehentoleranzen auf, Knopf liegt nie unter Vorspannung)
 SW_TRAVEL = 0.35     # Schaltweg des Tasters inkl. Reserve
-MIN_SOLID = 1.0      # Mindestdicke Knopfmaterial ueber der Bohrung
+MIN_SOLID = 0.55     # Mindestdicke Knopfmaterial ueber der Bohrung (0,6 = 3 Schichten a 0,2 mm)
 
 # --- Lueftung (SCD30-Zone unten: Boden, Seiten, Deckel; ESP-Zone: Oberseite)
 VENT_W = 1.4
 VENT_Z0 = L.Z_PCB1 + 2.5                 # unterhalb des Falzes enden (Rest der Wand bleibt stehen)
 VENT_Z1 = L.Z_BACK0 - 1.2 - 0.7
 
-# --- Stuetzpfosten im Deckel (fangen den Tastendruck ab, halten die Platine in z)
+# --- Im Deckel: ein starrer Anschlagpfosten hinter dem Taster, drei innenliegende Blattfedern
 POST_D = 3.0
-POST_GAP = 0.1
-POSTS = [(L.BTN_X, L.BTN_Y), (19.5, 26.0), (20.0, -12.0), (-19.5, -12.0)]
+STOP_GAP = 0.2       # Luft Anschlagpfosten -> Platine (so weit gibt die Platine beim Tastendruck nach)
+STOP_POST = (L.BTN_X, L.BTN_Y)
+# Blattfeder = 45 Grad schraeg vom Deckelboden zur Platine (druckt ohne Stuetzen, Rueckseite bleibt geschlossen)
+# x, y = Kontaktpunkt an der Platine (ungespannt); Achse und Richtung vom Fuss zur Spitze
+SPRINGS = [(19.5, 25.2, 'x', 1), (19.8, -12.0, 'y', 1), (-19.8, -12.0, 'y', 1)]
+SPRING_W = 3.5       # Breite
+SPRING_T = 0.9       # Dicke senkrecht zur Feder (2 Bahnen)
+SPRING_PRE = 0.5     # Vorspannung: Spitze steht im freien Zustand so weit in der Platinenebene
+SPRING_E = 2000.0    # E-Modul PETG in MPa (nur fuer die Kraftangabe)
 
 # --- Frontstuetzen (Pfosten von der Frontinnenseite bis kurz vor die Platinenvorderseite)
 FPOST_D = 3.0
-FPOST_GAP = 0.1
+FPOST_GAP = 0.2      # die Federn druecken das Display an die Front; die Pfosten sind nur Anschlag
 FPOSTS = [(-3.0, 26.8), (21.0, 9.0), (-21.0, 10.0), (-21.0, -24.5), (19.0, -19.0)]   # die drei Randpfosten verschmelzen mit der Wand
 
 # --- Display-Abstandshalter (loses Teil zwischen Display-Rueckseite und Platine, Bogen am Rand der unteren Haelfte)
@@ -262,7 +269,34 @@ def build_shell():
 
 
 # ---------------- Rueckdeckel ----------------
-def build_cover():
+def spring(x, y, axis, d, installed=False):
+    """45-Grad-Blattfeder: Parallelogramm in der (u, z)-Ebene, u = Laufrichtung vom Fuss zur Spitze.
+    installed=True: Spitze auf Platinenebene und entsprechend in u gewandert (Naeherung fuer die Kollisionspruefung)."""
+    rise = Z_BACK0 - (L.Z_PCB1 - SPRING_PRE)               # 45 Grad: Laufweg = Hoehe (ungespannt)
+    z_tip = L.Z_PCB1 if installed else L.Z_PCB1 - SPRING_PRE
+    u_tip = SPRING_PRE if installed else 0.0               # relativ zum Kontaktpunkt
+    wh = SPRING_T * math.sqrt(2) / 2                       # halbe waagerechte Breite
+    pts = [(-rise - wh, Z_BACK0 + EPS), (-rise + wh, Z_BACK0 + EPS), (u_tip + wh, z_tip), (u_tip - wh, z_tip)]
+    pts = [(d * u, z) for u, z in pts]
+    solid = M.extrude(shapely_to_cs(Polygon(pts)), SPRING_W).translate([0, 0, -SPRING_W / 2])
+    # lokal (u, z, quer) -> global
+    if axis == 'x':
+        solid = solid.rotate([90, 0, 0])                   # (u, z, q) -> (u, -q, z)
+    else:
+        solid = solid.rotate([90, 0, 0]).rotate([0, 0, 90])
+    return solid.translate([x, y, 0])
+
+
+def spring_force(defl):
+    """Federkraft in N ohne Reibung (45-Grad-Kragbalken, Kraft in z)."""
+    rise = Z_BACK0 - (L.Z_PCB1 - SPRING_PRE)
+    length = rise * math.sqrt(2)
+    inertia = SPRING_W * SPRING_T ** 3 / 12
+    return 6 * SPRING_E * inertia / length ** 3 * defl
+
+
+def build_cover(installed=False):
+    """installed=True: Federn eingefedert (Platine in Sollage), fuer die Kollisionspruefung."""
     plate = prism(W_OUT, H_OUT, L.R_OUT, Z_BACK0, TOTAL_D, ch_back=CH_BACK)
     lip_o = slab(rr(W_OUT - 2 * (WALL_OUT + FIT_GAP), H_OUT - 2 * (WALL_OUT + FIT_GAP), L.R_OUT - WALL_OUT - FIT_GAP),
                  Z_BACK0 - (LAP_D - 0.2), Z_BACK0 + EPS)
@@ -275,10 +309,6 @@ def build_cover():
     # Trennsteg SCD30 / SuperMini (Waermetrennung), 0,3 mm Luft zur Platine
     cover = cover + box(-W_IN / 2 + 0.05, W_IN / 2 - 0.05, L.RIB_Y - L.RIB_T / 2, L.RIB_Y + L.RIB_T / 2,
                         L.Z_PCB1 + 0.3, Z_BACK0 + EPS)
-    # Stuetzpfosten: einer direkt hinter dem Taster, drei in freien Ecken
-    for (px, py) in POSTS:
-        cover = cover + cyl(px, py, L.Z_PCB1 + POST_GAP, Z_BACK0 + EPS, POST_D / 2)
-
     cuts = []
     # Senkbohrungen M2
     for (bx, by) in L.BOSSES:
@@ -287,7 +317,13 @@ def build_cover():
     # Lueftung hinter dem SCD30
     for x in np.arange(-10.2, 10.3, 3.4):
         cuts.append(slot_z(x, -26.0, -7.0, 1.6, Z_BACK0 - 1, TOTAL_D + 1))
-    return cover - union(cuts)
+    cover = cover - union(cuts)
+
+    # starrer Anschlag hinter dem Taster, drei schraege Blattfedern
+    cover = cover + cyl(STOP_POST[0], STOP_POST[1], L.Z_PCB1 + STOP_GAP, Z_BACK0 + EPS, POST_D / 2)
+    for sp in SPRINGS:
+        cover = cover + spring(*sp, installed=installed)
+    return cover
 
 
 # ---------------- Druckknopf (buendig) ----------------
@@ -381,7 +417,7 @@ def print_frame(shell, cover, btn, pipe, spc):
 
 def main(outdir):
     shell, cover, btn, pipe, spc = build_shell(), build_cover(), build_button(), build_pipe(), build_spacer()
-    prt = {'Schale': shell, 'Deckel': cover, 'Knopf': btn, 'Lichtleiter': pipe, 'Abstandh.': spc}
+    prt = {'Schale': shell, 'Deckel': build_cover(installed=True), 'Knopf': btn, 'Lichtleiter': pipe, 'Abstandh.': spc}
 
     print('Aussenmasse: %.1f x %.1f x %.1f mm (B x H x T), Schale %.1f mm tief, Deckel %.1f mm'
           % (W_OUT, H_OUT, TOTAL_D, Z_BACK0, TOTAL_D - Z_BACK0))
@@ -413,8 +449,10 @@ def main(outdir):
     print('  Lichtkanal - Innenwand oben %.2f mm, rechts %.2f mm' % (H_IN / 2 - (L.LED_Y + LED_TUBE_OD / 2), W_IN / 2 - (L.LED_X + LED_TUBE_OD / 2)))
     print('  Lichtleiter-Flansch - LED  %.2f mm' % (LED_TOP - Z_PIPE_END))
     print('  Stoessel - Knopfbohrung    %.2f mm Leerweg (Hub bis Taster-Anschlag ca. %.2f mm)' % (FREE, FREE + 0.25))
-    for (px, py) in POSTS:
-        print('  Rueckpfosten (%.1f, %.1f) - Platine %.2f mm' % (px, py, POST_GAP))
+    print('  Anschlagpfosten (%.1f, %.1f) - Platine %.2f mm' % (STOP_POST + (STOP_GAP,)))
+    for (px, py, _, _) in SPRINGS:
+        print('  Feder (%.1f, %.1f): Vorspannung %.2f mm = %.2f N (PETG, ohne Reibung), mit Tastendruck bis %.2f N'
+              % (px, py, SPRING_PRE, spring_force(SPRING_PRE), spring_force(SPRING_PRE + STOP_GAP)))
     # Frontstuetzen: Abstaende in der Ebene (2D) zu allen Bauteilen/Wanden im z-Bereich der Stuetze
     from shapely.geometry import box as sbox
     keep = {

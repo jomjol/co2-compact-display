@@ -162,8 +162,9 @@ python3 render_gehaeuse.py   # preview images
 - **Tested:** ESPHome configuration including the startup behaviour on the ESP32-C3 SuperMini.
 - **Checked (by calculation):** collisions of all parts with the case, push button and light pipe (`build_gehaeuse.py`, all STL files watertight);
   KiCad DRC of the PCB.
-- **Not verified:** the case has not been printed yet. The dimensions of the SCD30, button, plunger and LED are datasheet or assumed values and
-  should be measured before printing. The Home Assistant package has not yet run with the compact device.
+- **Test assembly:** the printed case fits (5 Dec 2026).
+- **Not verified:** long-term durability of the springs in the cover. The dimensions of the SCD30, button, plunger and LED are datasheet or assumed values and
+  should be measured before printing if you use other parts. The Home Assistant package has not yet run with the compact device.
 - **Limitations:** Wi-Fi range is marginal because of the ceramic-only antenna. Display "off" means a black image with a faint glow,
   because the backlight of the module is tied to VCC.
 

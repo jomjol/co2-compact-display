@@ -125,10 +125,10 @@ Kollisionsprüfung (`layout_kompakt.py` und `build_gehaeuse.py`, mit SuperMini a
 ### z-Stapel (von vorn)
 
 ```
-Front 1,2 | Display 3,8 | Lücke 2,6 (Stiftleiste) | Platine 1,6 | SCD30: Stiftleiste 2,5 + 7  (SuperMini: Leiste 2,5 + 4,1, 3,4 mm unter dem Deckel) | Luft 0,5 | Deckel 1,6  = 20,8 mm
+Front 1,2 | Display 3,3 | Lücke 2,6 (Stiftleiste) | Platine 1,6 | SCD30: Stiftleiste 2,5 + 7  (SuperMini: Leiste 2,5 + 4,1, 3,9 mm unter dem Deckel) | Luft 1,0 | Deckel 1,6  = 20,8 mm
 ```
 
-Display (gemessen): Platine Ø 38, Dicke 3,8 mm, Lücke zur Platine 2,6 mm (Platine 6,4 mm hinter der Displayvorderseite), sichtbarer Durchmesser 33,9 mm, Fahne 23 mm breit, ragt 7,5 mm über den Kreis hinaus, Fenster Ø 33,0.
+Display (gemessen): Platine Ø 38, Dicke 3,8 mm (im Stapel wirksam 3,3 mm, Probeaufbau 05.12.2026), Lücke zur Platine 2,6 mm (Platine 5,9 mm hinter der Displayvorderseite), sichtbarer Durchmesser 33,9 mm, Fahne 23 mm breit, ragt 7,5 mm über den Kreis hinaus, Fenster Ø 33,0.
 
 ### Aufbau
 - **Display** um 180° gedreht (Fahne oben), steckt mit seiner Stiftleiste direkt in der Platine, sitzt zusätzlich in einer Ringtasche der Front (Spiel 1,6 mm im Durchmesser = 0,8 mm je Seite, Fahnenaussparung 24 mm statt 23 mm Fahnenbreite + 1 mm, Ring 1,2 mm breit, 3 mm hoch; loser Abstandshalter unter dem Display, 5 Frontstützen für die Platine) mit 0,5-mm-Schaumstoffband.

@@ -125,10 +125,10 @@ Collision check (`layout_kompakt.py` and `build_gehaeuse.py`, with SuperMini on 
 ### z stack (from the front)
 
 ```
-Front 1.2 | Display 3.8 | Gap 2.6 (pin header) | PCB 1.6 | SCD30: pin header 2.5 + 7  (SuperMini: header 2.5 + 4.1, 3.4 mm below the cover) | Air 0.5 | Cover 1.6  = 20.8 mm
+Front 1.2 | Display 3.3 | Gap 2.6 (pin header) | PCB 1.6 | SCD30: pin header 2.5 + 7  (SuperMini: header 2.5 + 4.1, 3.9 mm below the cover) | Air 1.0 | Cover 1.6  = 20.8 mm
 ```
 
-Display (measured): PCB Ø 38, thickness 3.8 mm, gap to the carrier PCB 2.6 mm (carrier PCB 6.4 mm behind the display front), visible diameter 33.9 mm, tab 23 mm wide, protruding 7.5 mm beyond the circle, window Ø 33.0.
+Display (measured): PCB Ø 38, thickness 3.8 mm (effective 3.3 mm in the stack, fit test 5 Dec 2026), gap to the carrier PCB 2.6 mm (carrier PCB 5.9 mm behind the display front), visible diameter 33.9 mm, tab 23 mm wide, protruding 7.5 mm beyond the circle, window Ø 33.0.
 
 ### Construction
 - **Display** rotated by 180° (tab at the top), plugs with its pin header directly into the PCB and additionally sits in a ring pocket of the front (clearance 1.6 mm on the diameter = 0.8 mm per side, tab cut-out 24 mm instead of 23 mm tab width + 1 mm, ring 1.2 mm wide, 3 mm high; loose spacer under the display, 5 front supports for the PCB) with 0.5 mm foam tape.

@@ -31,7 +31,7 @@ PCB_W, PCB_H, PCB_T = 44.0, 56.0, 1.6
 # Display GC9A01 (um 180 Grad gedreht: Fahne zeigt nach OBEN, Software: rotation 180)
 DISP_D    = 38.0    # gemessen
 DISP_CY   = -2.5
-DISP_T    = 3.8     # gemessen: Glas + Platine + Bauteile (29.11.2026 nachgemessen)
+DISP_T    = 3.3     # wirksame Dicke im Stapel: gemessen waren 3,8, beim Probeaufbau blieben aber 0,5 mm Spalt zur Front (05.12.2026)
 TAB_W     = 23.0    # gemessen
 TAB_LEN   = 7.5     # gemessen: Fahne ragt 7,5 mm ueber den Kreis hinaus (Oberkante bei y = 24,0)
 HDR_Y     = 21.5    # Stiftleisten-Reihe (7 Pins, 2.54 mm), 2,5 mm vor dem Fahnenende
@@ -70,7 +70,7 @@ R1_H = R1_D
 S_L, S_W, S_T = 35.0, 23.0, 7.0
 S_Y0 = -27.5
 S_GAP = SPACER              # SCD30 sitzt wie Display und SuperMini auf einer Standard-Stiftleiste (Kunststoffkoerper 2,5 mm = Abstandshalter)
-AIR_BACK = 0.5              # Luftspalt hinter dem SCD30 (hoechstes Bauteil, 9,5 mm ueber der Platinenrueckseite)
+AIR_BACK = 1.0              # Luftspalt hinter dem SCD30 (hoechstes Bauteil, 9,5 mm ueber der Platinenrueckseite)
 
 # Schrauben: 2x M2 diagonal in Eckdomen, Platine mit Eckausschnitten
 BOSS_R = 2.25

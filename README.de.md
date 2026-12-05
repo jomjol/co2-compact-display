@@ -160,8 +160,9 @@ python3 render_gehaeuse.py   # Vorschaubilder
 - **Getestet:** ESPHome-Konfiguration einschließlich Startverhalten auf dem ESP32-C3 SuperMini.
 - **Geprüft (rechnerisch):** Kollisionen aller Bauteile mit Gehäuse, Druckknopf und Lichtleiter (`build_gehaeuse.py`, alle STL wasserdicht);
   KiCad-DRC der Platine.
-- **Nicht geprüft:** Das Gehäuse wurde noch nicht gedruckt. Die Maße von SCD30, Taster, Stößel und LED sind Datenblatt- bzw. Annahmewerte und
-  sollten vor dem Druck nachgemessen werden. Das Home-Assistant-Paket lief noch nicht mit dem Kompakt-Gerät.
+- **Probeaufbau:** Das gedruckte Gehäuse passt (05.12.2026).
+- **Nicht geprüft:** Dauerhaltbarkeit der Federn im Deckel. Die Maße von SCD30, Taster, Stößel und LED sind Datenblatt- bzw. Annahmewerte und
+  sollten bei anderen Bauteilen vor dem Druck nachgemessen werden. Das Home-Assistant-Paket lief noch nicht mit dem Kompakt-Gerät.
 - **Einschränkungen:** WLAN-Reichweite wegen der reinen Keramikantenne grenzwertig. „Display aus“ bedeutet ein schwarzes Bild mit schwachem
   Restleuchten, weil die Beleuchtung des Moduls fest an VCC hängt.
 

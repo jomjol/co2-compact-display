@@ -72,7 +72,7 @@ def draw_section(ax, parts, axis, value, hv, title):
 
 
 def sections():
-    shell, cover, btn, pipe, spc = B.build_shell(), B.build_cover(), B.build_button(), B.build_pipe(), B.build_spacer()
+    shell, cover, btn, pipe, spc = B.build_shell(), B.build_cover(installed=True), B.build_button(), B.build_pipe(), B.build_spacer()
     parts = [('Schale', tm(shell)), ('Deckel', tm(cover)), ('Knopf', tm(btn)), ('Lichtleiter', tm(pipe)), ('Abstandh.', tm(spc))]
     parts += [(n, tm(g)) for n, g in B.ghosts().items()]
     fig, axs = plt.subplots(1, 5, figsize=(30, 8))
